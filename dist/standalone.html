@@ -1218,32 +1218,9 @@
       const [showUserManualModal, setShowUserManualModal] = useState(false);
       const [manualTab, setManualTab] = useState('getting_started');
 
-      // Mobile App (AEROFATIGUE.apk) & PWA Install Prompt State
-      const [autoPromptApk, setAutoPromptApk] = useState(() => {
-        try {
-          return localStorage.getItem("aerofatigue_auto_prompt_apk") !== 'false';
-        } catch (e) {
-          return true;
-        }
-      });
-      const [showAppInstallModal, setShowAppInstallModal] = useState(() => {
-        try {
-          // Do NOT show download prompt if already opened inside the AEROFATIGUE Android APK or installed PWA
-          const isInsideInstalledApp =
-            (typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.includes('AeroFatigueApp')) ||
-            (typeof window !== 'undefined' && (
-              (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-              window.navigator.standalone === true
-            ));
-          if (isInsideInstalledApp) return false;
-          // If autoPromptApk is enabled (default true), show prompt when on the Home page
-          return localStorage.getItem("aerofatigue_auto_prompt_apk") !== 'false';
-        } catch (e) {
-          return true;
-        }
-      });
+      // Instant 1-Click App Install Prompt State (Opens only when user clicks Download App on Home Page)
+      const [showAppInstallModal, setShowAppInstallModal] = useState(false);
       const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
-      const [isApkDownloading, setIsApkDownloading] = useState(false);
 
       useEffect(() => {
         const handleBeforeInstall = (e) => {
@@ -1254,47 +1231,22 @@
         return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       }, []);
 
-      const handleDownloadAeroFatigueApk = () => {
-        try {
-          const a = document.createElement('a');
-          a.href = 'assets/AEROFATIGUE.apk';
-          a.download = 'AEROFATIGUE.apk';
-          document.body.appendChild(a);
-          a.click();
-          setTimeout(() => {
-            document.body.removeChild(a);
-          }, 400);
-          setIsApkDownloading(true);
-          triggerNotice("📲 Downloading AEROFATIGUE.apk... Tap the downloaded file in your notification bar to install!", "success");
-        } catch (err) {
-          console.error("APK download error:", err);
-          window.location.href = 'assets/AEROFATIGUE.apk';
-        }
-      };
-
       const handleNativePwaInstall = async () => {
         if (deferredInstallPrompt) {
           try {
             deferredInstallPrompt.prompt();
             const { outcome } = await deferredInstallPrompt.userChoice;
             if (outcome === 'accepted') {
-              triggerNotice("🎉 AEROFATIGUE App installed to your home screen!", "success");
+              triggerNotice("🎉 AeroFatigue App installed to your home screen!", "success");
               setShowAppInstallModal(false);
             }
             setDeferredInstallPrompt(null);
           } catch (e) {
-            triggerNotice("💡 Tap your browser menu (⋮) and select 'Add to Home Screen' or 'Install App'.", "info");
+            triggerNotice("💡 Tap your browser menu (⋮ or ⎋) and select 'Add to Home Screen' or 'Install App'.", "info");
           }
         } else {
-          triggerNotice("💡 Tap your browser menu (⋮ or ⎋) and select 'Add to Home Screen' to install instantly.", "info");
+          triggerNotice("💡 Tap your browser menu (⋮ or ⎋) and select 'Add to Home Screen' / 'Install App'.", "info");
         }
-      };
-
-      const handleToggleAutoPromptApk = (enabled) => {
-        setAutoPromptApk(enabled);
-        try {
-          localStorage.setItem("aerofatigue_auto_prompt_apk", enabled ? 'true' : 'false');
-        } catch (e) {}
       };
 
       // Real-time Firebase Cloud Firestore & Authentication Engine
@@ -3280,7 +3232,7 @@
       };
 
       // =========================================================================
-      // MODAL: MOBILE APP INSTALL & AEROFATIGUE.APK PROMPT (HOME PAGE ONLY)
+      // MODAL: INSTANT 1-CLICK APP INSTALL (HOME PAGE TOP BUTTON ONLY)
       // =========================================================================
       const renderAppInstallModal = () => {
         if (!showAppInstallModal || currentView !== 'home') return null;
@@ -3295,16 +3247,11 @@
                     📱
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base sm:text-lg font-mono font-bold uppercase text-slate-100">
-                        Download AEROFATIGUE App
-                      </h3>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-500/50 font-bold">
-                        AEROFATIGUE.apk
-                      </span>
-                    </div>
+                    <h3 className="text-base sm:text-lg font-mono font-bold uppercase text-slate-100">
+                      Download AeroFatigue App
+                    </h3>
                     <p className="text-xs text-slate-400 font-sans mt-0.5">
-                      Official Android APK — Opens AeroFatigue Directly on Launch
+                      Install to Home Screen — Direct 1-Click App Access
                     </p>
                   </div>
                 </div>
@@ -3312,7 +3259,7 @@
                   type="button"
                   onClick={() => setShowAppInstallModal(false)}
                   className="w-8 h-8 rounded-lg bg-[#0B132B] hover:bg-[#162550] border border-[#1E3264] text-slate-400 hover:text-white flex items-center justify-center text-sm font-mono transition-all"
-                  title="Close and continue in browser"
+                  title="Close"
                 >
                   ✕
                 </button>
@@ -3321,14 +3268,14 @@
               {/* Main Feature Highlight */}
               <div className="p-3.5 rounded-xl bg-gradient-to-r from-cyan-950/40 via-[#0B132B] to-blue-950/40 border border-cyan-500/30 space-y-2 text-xs">
                 <div className="font-bold text-cyan-300 font-mono flex items-center gap-2">
-                  <span>⚡</span> Experience AEROFATIGUE as a Dedicated Mobile App
+                  <span>⚡</span> Install AeroFatigue Directly to Your Device
                 </div>
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11.5px] text-slate-300 font-sans">
                   <li className="flex items-center gap-1.5">
-                    <span className="text-cyan-400 font-bold">✓</span> Opens our portal directly
+                    <span className="text-cyan-400 font-bold">✓</span> Opens our website directly
                   </li>
                   <li className="flex items-center gap-1.5">
-                    <span className="text-cyan-400 font-bold">✓</span> Fullscreen cockpit view
+                    <span className="text-cyan-400 font-bold">✓</span> Fullscreen app experience
                   </li>
                   <li className="flex items-center gap-1.5">
                     <span className="text-cyan-400 font-bold">✓</span> One-tap home screen icon
@@ -3339,57 +3286,34 @@
                 </ul>
               </div>
 
-              {/* Action Buttons */}
+              {/* Single Action Button: Instant 1-Click App */}
               <div className="space-y-3">
-                {/* 1. Download AEROFATIGUE.apk Button */}
-                <button
-                  type="button"
-                  onClick={handleDownloadAeroFatigueApk}
-                  className="w-full btn-cyber py-3.5 px-4 text-xs sm:text-sm font-mono font-bold flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(0,240,255,0.4)]"
-                >
-                  <span>⬇️</span>
-                  <span>DOWNLOAD APP (AEROFATIGUE.apk)</span>
-                </button>
-
-                {/* 2. 1-Click Install as App (PWA) */}
                 <button
                   type="button"
                   onClick={handleNativePwaInstall}
-                  className="w-full btn-glass py-2.5 px-4 text-xs font-mono font-bold text-cyan-300 hover:text-white flex items-center justify-center gap-2 border-cyan-500/40"
+                  className="w-full btn-cyber py-3.5 px-4 text-xs sm:text-sm font-mono font-bold flex items-center justify-center gap-2.5 shadow-[0_0_25px_rgba(0,240,255,0.4)]"
                 >
                   <span>📲</span>
                   <span>Add to Home Screen (Instant 1-Click App)</span>
                 </button>
               </div>
 
-              {/* Auto Install Instructions */}
-              <div className="p-3.5 rounded-xl bg-[#030712] border border-[#1E3264] space-y-2 text-xs font-sans">
+              {/* Quick Browser Guidance */}
+              <div className="p-3.5 rounded-xl bg-[#030712] border border-[#1E3264] space-y-1.5 text-[11px] font-sans text-slate-400">
                 <div className="font-bold font-mono text-slate-200 flex items-center gap-1.5">
-                  <span>ℹ️</span> 3 Simple Steps to Install AEROFATIGUE.apk:
+                  <span>ℹ️</span> How it works:
                 </div>
-                <ol className="list-decimal list-inside space-y-1 text-slate-400 text-[11px] leading-relaxed">
-                  <li>Click <strong className="text-cyan-300">Download App (AEROFATIGUE.apk)</strong> above.</li>
-                  <li>When download completes, tap the notification or open <strong className="text-slate-200">AEROFATIGUE.apk</strong> from your Downloads folder.</li>
-                  <li>Tap <strong className="text-emerald-400">Install</strong> (enable <em>Allow from this source</em> if prompted), then open <strong className="text-cyan-300">AEROFATIGUE</strong> to go straight to our site!</li>
-                </ol>
+                <p className="leading-relaxed">
+                  Click <strong className="text-cyan-300">Add to Home Screen (Instant 1-Click App)</strong> above to install AeroFatigue directly on your Android, iPhone, or PC. If your browser doesn&apos;t open the popup automatically, tap your browser menu (<strong className="text-slate-200">⋮</strong> or <strong className="text-slate-200">⎋ Share</strong>) and select <strong className="text-emerald-400">Add to Home screen / Install app</strong>.
+                </p>
               </div>
 
-              {/* Bottom Footer: Auto-Prompt Option & Dismiss */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-[#1E3264]">
-                <label className="flex items-center gap-2 cursor-pointer text-[11px] font-mono text-slate-400 hover:text-slate-200 select-none">
-                  <input
-                    type="checkbox"
-                    checked={autoPromptApk}
-                    onChange={(e) => handleToggleAutoPromptApk(e.target.checked)}
-                    className="rounded border-[#1E3264] text-cyan-500 focus:ring-cyan-400 bg-[#0B132B] w-4 h-4 cursor-pointer"
-                  />
-                  <span>Ask to download app on home page</span>
-                </label>
-
+              {/* Bottom Footer */}
+              <div className="flex justify-end pt-3 border-t border-[#1E3264]">
                 <button
                   type="button"
                   onClick={() => setShowAppInstallModal(false)}
-                  className="btn-glass py-1.5 px-4 text-xs font-mono text-slate-300 hover:text-white w-full sm:w-auto"
+                  className="btn-glass py-1.5 px-4 text-xs font-mono text-slate-300 hover:text-white"
                 >
                   Continue in Browser →
                 </button>
@@ -3456,16 +3380,15 @@
                   }</span>
                 </button>
 
-                {/* Install App / AEROFATIGUE.apk Prompt Button (Home Page Only) */}
+                {/* Download App Button (Home Page Top Header Only) */}
                 <button
                   type="button"
                   onClick={() => setShowAppInstallModal(true)}
-                  className="px-3 py-1.5 rounded-xl border border-cyan-500/50 bg-[#0B132B] hover:bg-[#162550] text-cyan-300 hover:text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-all shadow-md hover:border-cyan-400 group"
-                  title="Download AEROFATIGUE.apk or Install Mobile App"
+                  className="px-3 py-1.5 rounded-xl border border-cyan-500/50 bg-[#0B132B] hover:bg-[#162550] text-cyan-300 hover:text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-all shadow-md hover:border-cyan-400"
+                  title="Install AeroFatigue to Home Screen (Instant 1-Click App)"
                 >
                   <span className="text-sm">📱</span>
-                  <span className="hidden sm:inline">Download App</span>
-                  <span className="text-[9px] bg-cyan-950 px-1.5 py-0.5 rounded border border-cyan-500/30 text-cyan-300 font-mono hidden md:inline">AEROFATIGUE.apk</span>
+                  <span>Download App</span>
                 </button>
 
                 {/* Firebase Auth User Pill / Sign In Button */}
@@ -3574,41 +3497,6 @@
                           </button>
                         </div>
 
-                        {/* 3. Mobile App (AEROFATIGUE.apk) & Install */}
-                        <div className="p-2 rounded-lg bg-[#0F1C3F]/60 border border-[#1E3264] hover:border-cyan-500/50 transition-colors">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-base">📱</span>
-                            <span className="font-bold text-slate-100">Mobile App (AEROFATIGUE.apk)</span>
-                          </div>
-                          <p className="text-[11px] text-slate-400 font-sans mb-2 leading-tight">
-                            Download the standalone Android APK (AEROFATIGUE) that opens directly into our portal.
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShowReferMenu(false);
-                                handleDownloadAeroFatigueApk();
-                              }}
-                              className="btn-cyber text-[10px] py-1 px-2 font-bold flex-1 flex items-center justify-center gap-1"
-                              title="Download AEROFATIGUE.apk for Android"
-                            >
-                              <span>⬇</span>
-                              <span>AEROFATIGUE.apk</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShowReferMenu(false);
-                                setShowAppInstallModal(true);
-                              }}
-                              className="btn-glass text-[10px] py-1 px-2 text-cyan-300 hover:text-white font-bold flex-1"
-                            >
-                              ⚙️ Install Guide
-                            </button>
-                          </div>
-                        </div>
-
                       </div>
                     </div>
                   )}
@@ -3636,7 +3524,7 @@
                 </p>
               </div>
 
-              <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <div className="pt-2 flex justify-center">
                 <button
                   onClick={handleEnterAeroFatigue}
                   className="btn-cyber text-base sm:text-lg py-4 px-8 rounded-2xl shadow-[0_0_40px_rgba(0,240,255,0.5)] pulse-glow group"
@@ -3644,15 +3532,6 @@
                   <span>🚀</span>
                   <span className="font-black font-mono tracking-wider">ENTER AEROFATIGUE</span>
                   <span className="group-hover:translate-x-1.5 transition-transform">→</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAppInstallModal(true)}
-                  className="btn-glass py-4 px-6 rounded-2xl text-xs sm:text-sm font-mono font-bold text-cyan-300 hover:text-white border-cyan-500/50 flex items-center justify-center gap-2 hover:border-cyan-400 shadow-lg"
-                  title="Download AEROFATIGUE.apk or Install Mobile App"
-                >
-                  <span>📱</span>
-                  <span>DOWNLOAD APP (AEROFATIGUE.apk)</span>
                 </button>
               </div>
             </main>

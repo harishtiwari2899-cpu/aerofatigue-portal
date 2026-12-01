@@ -1,18 +1,6 @@
 [build]
-  command = "mkdir -p dist && cp index.html dist/ && cp standalone.html dist/ 2>/dev/null || true && cp manifest.json dist/ 2>/dev/null || true && cp sw.js dist/ 2>/dev/null || true && cp AEROFATIGUE.apk dist/ 2>/dev/null || true && cp -r assets dist/ 2>/dev/null || true && cp _redirects dist/ 2>/dev/null || true"
+  command = "mkdir -p dist && cp index.html dist/ && cp standalone.html dist/ 2>/dev/null || true && cp manifest.json dist/ 2>/dev/null || true && cp sw.js dist/ 2>/dev/null || true && cp -r assets dist/ 2>/dev/null || true && cp _redirects dist/ 2>/dev/null || true"
   publish = "dist"
-
-[[headers]]
-  for = "/*.apk"
-  [headers.values]
-    Content-Type = "application/vnd.android.package-archive"
-    Content-Disposition = "attachment; filename=\"AEROFATIGUE.apk\""
-
-[[headers]]
-  for = "/assets/*.apk"
-  [headers.values]
-    Content-Type = "application/vnd.android.package-archive"
-    Content-Disposition = "attachment; filename=\"AEROFATIGUE.apk\""
 
 [[redirects]]
   from = "/*"
