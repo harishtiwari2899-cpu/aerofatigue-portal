@@ -2,6 +2,31 @@
   command = "mkdir -p dist && cp index.html dist/ && cp standalone.html dist/ 2>/dev/null || true && cp manifest.json dist/ 2>/dev/null || true && cp sw.js dist/ 2>/dev/null || true && cp -r assets dist/ 2>/dev/null || true && cp _redirects dist/ 2>/dev/null || true"
   publish = "dist"
 
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/standalone.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/manifest.json"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

@@ -13,9 +13,26 @@
   <link rel="icon" type="image/png" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <script>
+    if ('caches' in window) {
+      caches.keys().then(function(names) {
+        names.forEach(function(n) {
+          if (n !== 'aerofatigue-v6-20261201') caches.delete(n);
+        });
+      }).catch(function(){});
+    }
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      var hadController = !!navigator.serviceWorker.controller;
+      var refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function() {
+        if (hadController && !refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('./sw.js?v=6', { updateViaCache: 'none' }).then(function(reg) {
+          if (reg && reg.update) reg.update();
+        }).catch(function(){});
       });
     }
   </script>
@@ -4582,6 +4599,7 @@
                         {filteredPortalPersonnel.map((person) => {
                           const logs = fatigueLogs.filter(l => l.personnelId === person.id);
                           const latest = logs.length > 0 ? logs[0] : null;
+                          const hm = calculateHealthEnergyMetrics(latest ? latest.fatigueScore : null);
 
                           return (
                             <div
@@ -4624,7 +4642,7 @@
                                   )}
                                 </div>
 
-                                <div className="p-3 bg-[#030712]/80 rounded-xl border border-[#1E3264]/70 text-xs font-sans space-y-1">
+                                <div className="p-3 bg-[#030712]/80 rounded-xl border border-[#1E3264]/70 text-xs font-sans space-y-2">
                                   <div className="text-slate-300">
                                     <strong className="text-slate-400">Role:</strong> {person.roleTitle}
                                   </div>
@@ -4633,6 +4651,24 @@
                                   </div>
                                   <div className="text-[11px] font-mono text-slate-400">
                                     {logs.length} fatigue history {logs.length === 1 ? 'entry' : 'entries'} recorded
+                                  </div>
+                                  <div className="pt-1.5 border-t border-[#1E3264]/60 space-y-1 font-mono">
+                                    <div className="flex items-center justify-between text-[10px]">
+                                      <span className={`font-bold ${hm.colorClass}`}>⚡ Energy: {hm.energyLevel}%</span>
+                                      <span className="text-slate-300">
+                                        <strong className="text-emerald-400">{hm.caloriesRemaining.toLocaleString()}</strong> left • <span className="text-rose-400">-{hm.caloriesDecreased.toLocaleString()} kcal</span>
+                                      </span>
+                                    </div>
+                                    <div className="h-1.5 w-full rounded-full bg-[#081024] border border-[#1E3264] overflow-hidden">
+                                      <div
+                                        className={`h-full ${
+                                          hm.energyLevel >= 75 ? 'bg-emerald-400' :
+                                          hm.energyLevel >= 50 ? 'bg-amber-400' :
+                                          hm.energyLevel >= 25 ? 'bg-orange-400' : 'bg-rose-500'
+                                        }`}
+                                        style={{ width: `${hm.energyLevel}%` }}
+                                      ></div>
+                                    </div>
                                   </div>
                                 </div>
                               </div>
@@ -4764,6 +4800,7 @@
                           {sectionPersonnel.map((person) => {
                             const logs = fatigueLogs.filter(l => l.personnelId === person.id);
                             const latest = logs.length > 0 ? logs[0] : null;
+                            const hm = calculateHealthEnergyMetrics(latest ? latest.fatigueScore : null);
 
                             return (
                               <div
@@ -4800,12 +4837,30 @@
                                     )}
                                   </div>
 
-                                  <div className="p-3 bg-[#030712]/80 rounded-xl border border-[#1E3264]/70 text-xs font-sans space-y-1">
+                                  <div className="p-3 bg-[#030712]/80 rounded-xl border border-[#1E3264]/70 text-xs font-sans space-y-2">
                                     <div className="text-slate-300">
                                       <strong className="text-slate-400">Unit:</strong> {person.unit}
                                     </div>
                                     <div className="text-[11px] font-mono text-slate-400">
                                       {logs.length} fatigue history {logs.length === 1 ? 'entry' : 'entries'} recorded
+                                    </div>
+                                    <div className="pt-1.5 border-t border-[#1E3264]/60 space-y-1 font-mono">
+                                      <div className="flex items-center justify-between text-[10px]">
+                                        <span className={`font-bold ${hm.colorClass}`}>⚡ Energy: {hm.energyLevel}%</span>
+                                        <span className="text-slate-300">
+                                          <strong className="text-emerald-400">{hm.caloriesRemaining.toLocaleString()}</strong> left • <span className="text-rose-400">-{hm.caloriesDecreased.toLocaleString()} kcal</span>
+                                        </span>
+                                      </div>
+                                      <div className="h-1.5 w-full rounded-full bg-[#081024] border border-[#1E3264] overflow-hidden">
+                                        <div
+                                          className={`h-full ${
+                                            hm.energyLevel >= 75 ? 'bg-emerald-400' :
+                                            hm.energyLevel >= 50 ? 'bg-amber-400' :
+                                            hm.energyLevel >= 25 ? 'bg-orange-400' : 'bg-rose-500'
+                                          }`}
+                                          style={{ width: `${hm.energyLevel}%` }}
+                                        ></div>
+                                      </div>
                                     </div>
                                   </div>
                                 </div>
