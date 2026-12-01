@@ -668,6 +668,245 @@
       return { score, category, breakdown: { sleep: sRisk, duty: dutyScore, shift: circScore, consecutive: consecScore, workload: workScore } };
     }
 
+    const DAILY_CALORIE_RESERVE_BASELINE = 2500;
+
+    function calculateHealthEnergyMetrics(fatigueScore) {
+      const hasScore = fatigueScore !== null && fatigueScore !== undefined && !isNaN(Number(fatigueScore));
+      const clampedFatigue = hasScore ? Math.min(100, Math.max(0, Number(fatigueScore))) : 0;
+      const energyLevel = Math.round((100 - clampedFatigue) * 10) / 10;
+      const caloriesDecreased = Math.round((clampedFatigue / 100) * DAILY_CALORIE_RESERVE_BASELINE);
+      const caloriesRemaining = Math.max(0, DAILY_CALORIE_RESERVE_BASELINE - caloriesDecreased);
+
+      let energyStatus = 'OPTIMAL RESERVE';
+      let colorClass = 'text-emerald-400';
+      let badgeClass = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+      let barGradient = 'from-rose-500 via-amber-400 to-emerald-400';
+      let recoveryAdvice = 'Maintain standard hydration and balanced operational meals.';
+
+      if (energyLevel < 25) {
+        energyStatus = 'CRITICAL DEPLETION';
+        colorClass = 'text-rose-400';
+        badgeClass = 'bg-rose-500/20 text-rose-300 border-rose-500/40';
+        recoveryAdvice = 'Severe caloric & energy deficit. Mandatory stand-down, electrolyte replenishment, nutrient-dense recovery meal & 10h uninterrupted rest.';
+      } else if (energyLevel < 50) {
+        energyStatus = 'LOW ENERGY RESERVE';
+        colorClass = 'text-orange-400';
+        badgeClass = 'bg-orange-500/20 text-orange-300 border-orange-500/40';
+        recoveryAdvice = 'High fatigue expenditure. Prioritize high-protein/complex-carb meal replenishment, hydration & supervised rest rotation.';
+      } else if (energyLevel < 75) {
+        energyStatus = 'MODERATE RESERVE';
+        colorClass = 'text-amber-300';
+        badgeClass = 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+        recoveryAdvice = 'Moderate energy consumption detected. Schedule 15-min hydration/nutrition break every 4 duty hours.';
+      }
+
+      return {
+        fatigueScore: clampedFatigue,
+        energyLevel,
+        caloriesDecreased,
+        caloriesRemaining,
+        dailyBaseline: DAILY_CALORIE_RESERVE_BASELINE,
+        energyStatus,
+        colorClass,
+        badgeClass,
+        barGradient,
+        recoveryAdvice,
+        hasData: hasScore
+      };
+    }
+
+    function HealthMonitoringPanel({ latestLog, logs = [], personName = '' }) {
+      const metrics = calculateHealthEnergyMetrics(latestLog ? latestLog.fatigueScore : null);
+      const scaleTicks = [0, 25, 50, 75, 100];
+
+      return (
+        <div className="glass-panel p-6 border-cyan-500/40 space-y-6">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1E3264]/80 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-2xl shadow-[0_0_15px_rgba(16,185,129,0.25)] shrink-0">
+                🫀
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-mono font-bold uppercase text-slate-100 tracking-wide">
+                  Health Monitoring — Calories &amp; Energy Scale
+                </h3>
+                <p className="text-[11px] text-slate-400 font-sans mt-0.5">
+                  Caloric expenditure &amp; remaining energy reserve mapped inversely to fatigue level {personName ? `for ${personName}` : ''}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border ${metrics.badgeClass}`}>
+                {metrics.hasData ? metrics.energyStatus : 'BASELINE READY (0 FATIGUE)'}
+              </span>
+            </div>
+          </div>
+
+          {/* 3 Primary Calorie & Energy Stat Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-xl bg-[#030712]/80 border border-[#1E3264] space-y-1">
+              <span className="text-[10px] font-mono uppercase text-slate-400 block">Remaining Energy Level</span>
+              <div className={`text-3xl font-mono font-black ${metrics.colorClass}`}>
+                {metrics.energyLevel}% <span className="text-xs text-slate-400 font-normal">/ 100%</span>
+              </div>
+              <span className="text-[11px] font-mono text-slate-400 block">
+                Inverse of Fatigue ({metrics.fatigueScore} / 100)
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#030712]/80 border border-rose-500/30 space-y-1">
+              <span className="text-[10px] font-mono uppercase text-rose-300 block">Calories Decreased (Burned)</span>
+              <div className="text-3xl font-mono font-black text-rose-400">
+                -{metrics.caloriesDecreased.toLocaleString()} <span className="text-xs text-slate-400 font-normal">kcal</span>
+              </div>
+              <span className="text-[11px] font-mono text-slate-400 block">
+                {metrics.fatigueScore}% of {metrics.dailyBaseline.toLocaleString()} kcal reserve expended
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#030712]/80 border border-emerald-500/30 space-y-1">
+              <span className="text-[10px] font-mono uppercase text-emerald-300 block">Calories Remaining (Reserve)</span>
+              <div className="text-3xl font-mono font-black text-emerald-400">
+                {metrics.caloriesRemaining.toLocaleString()} <span className="text-xs text-slate-400 font-normal">kcal</span>
+              </div>
+              <span className="text-[11px] font-mono text-slate-400 block">
+                Baseline Operational Capacity: {metrics.dailyBaseline.toLocaleString()} kcal
+              </span>
+            </div>
+          </div>
+
+          {/* Scale 1: Graduated Caloric & Energy Reserve Scale */}
+          <div className="p-4 sm:p-5 rounded-xl bg-[#030712]/90 border border-[#1E3264] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-mono">
+              <span className="font-bold text-cyan-300 uppercase flex items-center gap-1.5">
+                <span>⚡</span> Caloric Reserve &amp; Energy Level Scale (0 – 2,500 kcal)
+              </span>
+              <span className="text-[11px] text-slate-300">
+                Remaining: <strong className={metrics.colorClass}>{metrics.caloriesRemaining.toLocaleString()} kcal ({metrics.energyLevel}%)</strong> • Decreased: <strong className="text-rose-400">-{metrics.caloriesDecreased.toLocaleString()} kcal</strong>
+              </span>
+            </div>
+
+            {/* Zone Labels */}
+            <div className="grid grid-cols-4 text-[10px] font-mono text-center font-bold uppercase tracking-wider">
+              <span className="text-rose-400">Critical (0–25%)</span>
+              <span className="text-orange-400">Low (25–50%)</span>
+              <span className="text-amber-300">Moderate (50–75%)</span>
+              <span className="text-emerald-400">Optimal (75–100%)</span>
+            </div>
+
+            {/* Graduated Meter Bar */}
+            <div className="relative pt-1 pb-2">
+              <div className="h-6 w-full rounded-xl bg-[#0B132B] border border-[#1E3264] overflow-hidden relative flex shadow-inner">
+                {/* Active Remaining Energy Fill */}
+                <div
+                  className="h-full transition-all duration-500 ease-out bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 relative"
+                  style={{ width: `${metrics.energyLevel}%` }}
+                >
+                  <div className="absolute inset-0 bg-white/10"></div>
+                </div>
+                {/* Zone Dividers (25%, 50%, 75%) */}
+                <div className="absolute inset-y-0 left-1/4 w-px bg-slate-950/80 z-10"></div>
+                <div className="absolute inset-y-0 left-1/2 w-px bg-slate-950/80 z-10"></div>
+                <div className="absolute inset-y-0 left-3/4 w-px bg-slate-950/80 z-10"></div>
+              </div>
+
+              {/* Scale Needle Indicator */}
+              <div
+                className="absolute top-0 -translate-x-1/2 flex flex-col items-center pointer-events-none transition-all duration-500"
+                style={{ left: `${metrics.energyLevel}%` }}
+              >
+                <div className="w-1 h-8 bg-white rounded-full shadow-[0_0_10px_#00F0FF]"></div>
+              </div>
+
+              {/* Graduated Tick Marks */}
+              <div className="flex justify-between items-start mt-2 text-[10px] font-mono text-slate-400">
+                {scaleTicks.map((pct) => {
+                  const kcalVal = Math.round((pct / 100) * DAILY_CALORIE_RESERVE_BASELINE);
+                  return (
+                    <div key={pct} className="flex flex-col items-center">
+                      <span className="w-px h-1.5 bg-slate-500 mb-1"></span>
+                      <span className="font-bold text-slate-300">{pct}%</span>
+                      <span className="text-[9px] text-slate-500">{kcalVal.toLocaleString()} kcal</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Scale 2: Direct Inverse Relationship Visual (Fatigue ↑ vs Energy ↓) */}
+          <div className="p-4 sm:p-5 rounded-xl bg-[#030712]/90 border border-[#1E3264] space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-mono">
+              <span className="font-bold text-slate-200 uppercase">
+                ⚖️ Inverse Fatigue–Energy Correlation Scale
+              </span>
+              <span className="text-[11px] text-cyan-300 font-semibold">
+                As Fatigue Level Increases (↑) → Energy Level &amp; Calories Decrease (↓)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              {/* Fatigue Scale (Increasing) */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-[11px] font-mono">
+                  <span className="text-slate-300 font-bold">Fatigue Level (↑)</span>
+                  <span className="text-rose-400 font-bold">{metrics.fatigueScore} / 100</span>
+                </div>
+                <div className="h-3.5 w-full rounded-full bg-[#0B132B] border border-[#1E3264] overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-500 ${
+                      metrics.fatigueScore >= 75 ? 'bg-rose-500' :
+                      metrics.fatigueScore >= 50 ? 'bg-orange-500' :
+                      metrics.fatigueScore >= 25 ? 'bg-amber-400' : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${metrics.fatigueScore}%` }}
+                  ></div>
+                </div>
+                <div className="flex justify-between text-[9px] font-mono text-slate-500">
+                  <span>0 (Rested)</span>
+                  <span>50 (High Strain)</span>
+                  <span>100 (Exhausted)</span>
+                </div>
+              </div>
+
+              {/* Energy Scale (Decreasing as Fatigue Increases) */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-[11px] font-mono">
+                  <span className="text-slate-300 font-bold">Energy Level (↓)</span>
+                  <span className={`${metrics.colorClass} font-bold`}>{metrics.energyLevel}% ({metrics.caloriesRemaining.toLocaleString()} kcal)</span>
+                </div>
+                <div className="h-3.5 w-full rounded-full bg-[#0B132B] border border-[#1E3264] overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-500 ${
+                      metrics.energyLevel >= 75 ? 'bg-emerald-400' :
+                      metrics.energyLevel >= 50 ? 'bg-amber-400' :
+                      metrics.energyLevel >= 25 ? 'bg-orange-400' : 'bg-rose-500'
+                    }`}
+                    style={{ width: `${metrics.energyLevel}%` }}
+                  ></div>
+                </div>
+                <div className="flex justify-between text-[9px] font-mono text-slate-500">
+                  <span>0% (0 kcal)</span>
+                  <span>50% (1,250 kcal)</span>
+                  <span>100% (2,500 kcal)</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Operational Recovery Recommendation */}
+            <div className="p-3 rounded-lg bg-[#081024] border border-cyan-500/30 text-[11.5px] font-sans text-slate-300 flex items-start gap-2.5 mt-2">
+              <span className="text-base shrink-0">🩺</span>
+              <div>
+                <strong className="font-mono text-cyan-300 uppercase text-[10px] block mb-0.5">Health Monitoring Guidance</strong>
+                {metrics.recoveryAdvice}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     // Work Intensity Manual PDF Generator & Downloader (Exact User Manual)
     function downloadWorkIntensityManual() {
       try {
@@ -1218,8 +1457,24 @@
       const [showUserManualModal, setShowUserManualModal] = useState(false);
       const [manualTab, setManualTab] = useState('getting_started');
 
-      // Instant 1-Click App Install Prompt State (Opens only when user clicks Download App on Home Page)
-      const [showAppInstallModal, setShowAppInstallModal] = useState(false);
+      // Instant 1-Click App Install Prompt State (Auto-shows ONCE ONLY on first Home screen visit; accessible anytime via top Download App button)
+      const [showAppInstallModal, setShowAppInstallModal] = useState(() => {
+        try {
+          const isRunningStandalone =
+            typeof window !== 'undefined' && (
+              (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+              window.navigator.standalone === true
+            );
+          if (isRunningStandalone) return false;
+          if (localStorage.getItem('aerofatigue_home_install_prompt_shown_v1') === '1') {
+            return false;
+          }
+          localStorage.setItem('aerofatigue_home_install_prompt_shown_v1', '1');
+          return true;
+        } catch (e) {
+          return false;
+        }
+      });
       const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
 
       useEffect(() => {
@@ -3232,10 +3487,10 @@
       };
 
       // =========================================================================
-      // MODAL: INSTANT 1-CLICK APP INSTALL (HOME PAGE TOP BUTTON ONLY)
+      // MODAL: INSTANT 1-CLICK APP INSTALL (ONCE ON HOME, ACCESSIBLE EVERYWHERE)
       // =========================================================================
       const renderAppInstallModal = () => {
-        if (!showAppInstallModal || currentView !== 'home') return null;
+        if (!showAppInstallModal) return null;
         return (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
             <div className="glass-panel p-6 sm:p-7 max-w-lg w-full space-y-5 bg-[#081024] border-cyan-500/60 shadow-[0_0_50px_rgba(0,240,255,0.25)] my-8 relative">
@@ -3636,6 +3891,17 @@
                     cloudStatus === 'error' ? 'Cloud Error' : '🔥 Cloud Sync'
                   }</span>
                   <span className="sm:hidden">🔥</span>
+                </button>
+
+                {/* Download App Button (Accessible on Every Page) */}
+                <button
+                  type="button"
+                  onClick={() => setShowAppInstallModal(true)}
+                  className="px-3 py-1.5 rounded-xl border border-cyan-500/50 bg-[#0B132B] hover:bg-[#162550] text-cyan-300 hover:text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-all shadow-md hover:border-cyan-400"
+                  title="Install AeroFatigue to Home Screen (Instant 1-Click App)"
+                >
+                  <span className="text-sm">📱</span>
+                  <span className="hidden sm:inline">Download App</span>
                 </button>
 
                 {/* Firebase Auth User Pill / Sign In Button */}
@@ -4622,6 +4888,12 @@
                       Dashboard
                     </button>
                     <button
+                      onClick={() => setDashboardTab('health')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all ${dashboardTab === 'health' ? 'bg-[#00F0FF] text-[#030712] shadow-lg' : 'text-emerald-300 hover:text-white'}`}
+                    >
+                      🫀 Health Monitoring
+                    </button>
+                    <button
                       onClick={() => setDashboardTab('graph')}
                       className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all ${dashboardTab === 'graph' ? 'bg-[#00F0FF] text-[#030712] shadow-lg' : 'text-slate-300 hover:text-white'}`}
                     >
@@ -4739,6 +5011,9 @@
                       </div>
                     </div>
 
+                    {/* Health Monitoring: Calories Decreased, Remaining & Inverse Energy Scale */}
+                    <HealthMonitoringPanel latestLog={latestLog} logs={activePersonLogs} personName={activePerson.name} />
+
                     {/* Cartesian Graph Preview on Dashboard */}
                     <CartesianFatigueGraph logs={activePersonLogs} personName={activePerson.name} />
 
@@ -4766,6 +5041,7 @@
                                 <th className="py-2.5 px-3">Work Intensity</th>
                                 <th className="py-2.5 px-3">Sleep</th>
                                 <th className="py-2.5 px-3">Score</th>
+                                <th className="py-2.5 px-3">Energy &amp; Calories</th>
                                 <th className="py-2.5 px-3">Risk Tier</th>
                                 <th className="py-2.5 px-3 text-right">Actions</th>
                               </tr>
@@ -4773,6 +5049,7 @@
                             <tbody className="divide-y divide-[#1E3264]/40">
                               {activePersonLogs.slice(0, 5).map((l) => {
                                 const wItem = WORKLOAD_OPTIONS.find(w => w.value === l.workload) || WORKLOAD_OPTIONS[1];
+                                const hm = calculateHealthEnergyMetrics(l.fatigueScore);
                                 return (
                                   <tr key={l.id} className="hover:bg-[#162550]/40">
                                     <td className="py-2.5 px-3 font-bold text-slate-200">{l.recordDate} <span className="text-slate-400">{l.recordTime}</span></td>
@@ -4781,6 +5058,10 @@
                                     <td className="py-2.5 px-3 text-slate-300">{wItem.label} ({wItem.points} pts)</td>
                                     <td className="py-2.5 px-3 text-cyan-300 font-bold">{l.sleepHours} hrs</td>
                                     <td className="py-2.5 px-3 font-bold text-slate-100">{l.fatigueScore} / 100</td>
+                                    <td className="py-2.5 px-3">
+                                      <div className={`font-bold ${hm.colorClass}`}>{hm.energyLevel}% ({hm.caloriesRemaining.toLocaleString()} kcal left)</div>
+                                      <div className="text-[10px] text-rose-400">-{hm.caloriesDecreased.toLocaleString()} kcal burned</div>
+                                    </td>
                                     <td className="py-2.5 px-3">
                                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                                         l.fatigueScore >= 75 ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
@@ -4819,7 +5100,77 @@
                 )}
 
                 {/* ------------------------------------------------------------- */}
-                {/* SUB-VIEW B: FULL FATIGUE GRAPH VIEW */}
+                {/* SUB-VIEW B: DEDICATED HEALTH MONITORING & CALORIES SCALE */}
+                {/* ------------------------------------------------------------- */}
+                {dashboardTab === 'health' && (
+                  <div className="space-y-6">
+                    <HealthMonitoringPanel latestLog={latestLog} logs={activePersonLogs} personName={activePerson.name} />
+
+                    <div className="glass-panel p-6 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1E3264]/70 pb-3">
+                        <div>
+                          <h3 className="text-sm font-mono font-bold uppercase text-slate-100">
+                            Shift-by-Shift Calorie Expenditure &amp; Energy Reserve Log
+                          </h3>
+                          <p className="text-[11px] text-slate-400 font-sans">
+                            Tracks how caloric decrease and remaining energy scale inversely with fatigue score across recorded shifts.
+                          </p>
+                        </div>
+                        <span className="text-[11px] font-mono text-cyan-300">Baseline: 2,500 kcal / cycle</span>
+                      </div>
+
+                      {activePersonLogs.length === 0 ? (
+                        <div className="text-xs text-slate-500 py-8 text-center font-mono">
+                          No duty logs recorded yet. Record a shift to monitor caloric expenditure &amp; energy balance.
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs font-mono">
+                            <thead>
+                              <tr className="border-b border-[#1E3264] text-slate-400 bg-[#030712]/60">
+                                <th className="py-2.5 px-3">Date &amp; Time</th>
+                                <th className="py-2.5 px-3">Fatigue Level (↑)</th>
+                                <th className="py-2.5 px-3">Energy Level (↓)</th>
+                                <th className="py-2.5 px-3">Calories Decreased</th>
+                                <th className="py-2.5 px-3">Calories Remaining</th>
+                                <th className="py-2.5 px-3">Reserve Scale</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#1E3264]/40">
+                              {activePersonLogs.map((l) => {
+                                const hm = calculateHealthEnergyMetrics(l.fatigueScore);
+                                return (
+                                  <tr key={l.id} className="hover:bg-[#162550]/40">
+                                    <td className="py-2.5 px-3 font-bold text-slate-200">{l.recordDate} <span className="text-slate-400">{l.recordTime}</span></td>
+                                    <td className="py-2.5 px-3 font-bold text-amber-300">{hm.fatigueScore} / 100</td>
+                                    <td className={`py-2.5 px-3 font-bold ${hm.colorClass}`}>{hm.energyLevel}%</td>
+                                    <td className="py-2.5 px-3 font-bold text-rose-400">-{hm.caloriesDecreased.toLocaleString()} kcal</td>
+                                    <td className="py-2.5 px-3 font-bold text-emerald-400">{hm.caloriesRemaining.toLocaleString()} kcal</td>
+                                    <td className="py-2.5 px-3 min-w-[140px]">
+                                      <div className="h-2.5 w-full rounded-full bg-[#081024] border border-[#1E3264] overflow-hidden">
+                                        <div
+                                          className={`h-full ${
+                                            hm.energyLevel >= 75 ? 'bg-emerald-400' :
+                                            hm.energyLevel >= 50 ? 'bg-amber-400' :
+                                            hm.energyLevel >= 25 ? 'bg-orange-400' : 'bg-rose-500'
+                                          }`}
+                                          style={{ width: `${hm.energyLevel}%` }}
+                                        ></div>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* ------------------------------------------------------------- */}
+                {/* SUB-VIEW C: FULL FATIGUE GRAPH VIEW */}
                 {/* ------------------------------------------------------------- */}
                 {dashboardTab === 'graph' && (
                   <div className="space-y-6">
@@ -5848,6 +6199,7 @@
             {renderCloudModal()}
             {renderAuthModal()}
             {renderUserManualModal()}
+            {renderAppInstallModal()}
 
           </main>
 
