@@ -16,7 +16,7 @@
     if ('caches' in window) {
       caches.keys().then(function(names) {
         names.forEach(function(n) {
-          if (n !== 'aerofatigue-v6-20261201') caches.delete(n);
+          if (n !== 'aerofatigue-v7-20261226') caches.delete(n);
         });
       }).catch(function(){});
     }
@@ -30,7 +30,7 @@
         }
       });
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('./sw.js?v=6', { updateViaCache: 'none' }).then(function(reg) {
+        navigator.serviceWorker.register('./sw.js?v=7', { updateViaCache: 'none' }).then(function(reg) {
           if (reg && reg.update) reg.update();
         }).catch(function(){});
       });
@@ -421,6 +421,7 @@
         section: 'aircrew',
         roleTitle: 'Senior Captain',
         unit: 'Sea King SAR Squadron IN529',
+        dailyCalorieRequirement: 2500,
         photoUrl: null,
         password: '123456',
         createdAt: '2026-08-20'
@@ -431,6 +432,7 @@
         section: 'aircrew',
         roleTitle: 'First Officer',
         unit: 'Rotary Wing Squadron 1',
+        dailyCalorieRequirement: 2500,
         photoUrl: null,
         password: '123456',
         createdAt: '2026-08-22'
@@ -441,6 +443,7 @@
         section: 'ground_crew',
         roleTitle: 'Lead Avionics Line Engineer',
         unit: 'Naval Line Maintenance Hangar 3',
+        dailyCalorieRequirement: 2500,
         photoUrl: null,
         password: '123456',
         createdAt: '2026-08-21'
@@ -451,6 +454,7 @@
         section: 'ground_crew',
         roleTitle: 'Powerplant Systems Specialist',
         unit: 'Turbofan & Rotor Overhaul Section',
+        dailyCalorieRequirement: 2500,
         photoUrl: null,
         password: '123456',
         createdAt: '2026-08-23'
@@ -685,14 +689,25 @@
       return { score, category, breakdown: { sleep: sRisk, duty: dutyScore, shift: circScore, consecutive: consecScore, workload: workScore } };
     }
 
-    const DAILY_CALORIE_RESERVE_BASELINE = 2500;
+    const DEFAULT_CALORIE_REQUIREMENT = 2500;
+    const MIN_CALORIE_REQUIREMENT = 2000;
+    const MAX_CALORIE_REQUIREMENT = 3000;
 
-    function calculateHealthEnergyMetrics(fatigueScore) {
+    function normalizeDailyCalorieRequirement(val) {
+      const num = Number(val);
+      if (val === null || val === undefined || val === '' || isNaN(num)) {
+        return DEFAULT_CALORIE_REQUIREMENT;
+      }
+      return Math.min(MAX_CALORIE_REQUIREMENT, Math.max(MIN_CALORIE_REQUIREMENT, Math.round(num)));
+    }
+
+    function calculateHealthEnergyMetrics(fatigueScore, dailyCalorieRequirement = DEFAULT_CALORIE_REQUIREMENT) {
+      const dailyBaseline = normalizeDailyCalorieRequirement(dailyCalorieRequirement);
       const hasScore = fatigueScore !== null && fatigueScore !== undefined && !isNaN(Number(fatigueScore));
       const clampedFatigue = hasScore ? Math.min(100, Math.max(0, Number(fatigueScore))) : 0;
       const energyLevel = Math.round((100 - clampedFatigue) * 10) / 10;
-      const caloriesDecreased = Math.round((clampedFatigue / 100) * DAILY_CALORIE_RESERVE_BASELINE);
-      const caloriesRemaining = Math.max(0, DAILY_CALORIE_RESERVE_BASELINE - caloriesDecreased);
+      const caloriesDecreased = Math.round((clampedFatigue / 100) * dailyBaseline);
+      const caloriesRemaining = Math.max(0, dailyBaseline - caloriesDecreased);
 
       let energyStatus = 'OPTIMAL RESERVE';
       let colorClass = 'text-emerald-400';
@@ -722,7 +737,7 @@
         energyLevel,
         caloriesDecreased,
         caloriesRemaining,
-        dailyBaseline: DAILY_CALORIE_RESERVE_BASELINE,
+        dailyBaseline,
         energyStatus,
         colorClass,
         badgeClass,
@@ -732,9 +747,117 @@
       };
     }
 
-    function HealthMonitoringPanel({ latestLog, logs = [], personName = '' }) {
-      const metrics = calculateHealthEnergyMetrics(latestLog ? latestLog.fatigueScore : null);
+    function CalorieRequirementControl({ value, onChange, accent = 'cyan' }) {
+      const numericVal = Number(value);
+      const isValid = value !== '' && !isNaN(numericVal) && numericVal >= MIN_CALORIE_REQUIREMENT && numericVal <= MAX_CALORIE_REQUIREMENT;
+      const clampedForSlider = isNaN(numericVal)
+        ? DEFAULT_CALORIE_REQUIREMENT
+        : Math.min(MAX_CALORIE_REQUIREMENT, Math.max(MIN_CALORIE_REQUIREMENT, numericVal));
+
+      const presets = [
+        { val: 2000, label: '2,000', tag: 'Light' },
+        { val: 2250, label: '2,250', tag: '-10%' },
+        { val: 2500, label: '2,500', tag: 'Default' },
+        { val: 2750, label: '2,750', tag: '+10%' },
+        { val: 3000, label: '3,000', tag: 'Heavy' }
+      ];
+
+      const accentBorder = accent === 'amber' ? 'border-amber-500/40' : 'border-cyan-500/40';
+      const accentText = accent === 'amber' ? 'text-amber-300' : 'text-cyan-300';
+
+      return (
+        <div className={`p-3.5 rounded-xl bg-[#030712]/90 border ${accentBorder} space-y-2.5`}>
+          <div className="flex items-center justify-between gap-2">
+            <label className="block font-semibold text-slate-200 text-xs font-sans">
+              🔥 Daily Calorie Requirement (kcal)
+            </label>
+            <span className={`text-[11px] font-mono font-bold ${isValid ? accentText : 'text-rose-400'}`}>
+              {isValid ? `${Math.round(numericVal).toLocaleString()} kcal` : 'Range: 2,000–3,000'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <input
+              type="range"
+              min={MIN_CALORIE_REQUIREMENT}
+              max={MAX_CALORIE_REQUIREMENT}
+              step="50"
+              value={clampedForSlider}
+              onChange={(e) => onChange(Number(e.target.value))}
+              className="flex-1 h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-[#00F0FF]"
+            />
+            <input
+              type="number"
+              min={MIN_CALORIE_REQUIREMENT}
+              max={MAX_CALORIE_REQUIREMENT}
+              step="50"
+              value={value}
+              onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
+              className="cockpit-input w-24 text-center font-mono font-bold text-xs py-1.5"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {presets.map((p) => {
+              const active = Number(value) === p.val;
+              return (
+                <button
+                  key={p.val}
+                  type="button"
+                  onClick={() => onChange(p.val)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-all ${
+                    active
+                      ? 'bg-[#00F0FF] text-[#030712] border-cyan-300 shadow-sm'
+                      : 'bg-[#0B132B] text-slate-300 border-[#1E3264] hover:border-cyan-400'
+                  }`}
+                >
+                  {p.label} <span className="opacity-75">({p.tag})</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {!isValid ? (
+            <span className="text-[10.5px] text-rose-400 font-mono block">
+              ⚠️ Must be strictly between 2,000 and 3,000 kcal (Default: 2,500 kcal).
+            </span>
+          ) : (
+            <span className="text-[10.5px] text-slate-400 font-sans block">
+              Allowed: 2,000 – 3,000 kcal (±10% standard tolerance: 2,250 – 2,750 kcal around 2,500 kcal default).
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    function HealthMonitoringPanel({
+      latestLog,
+      logs = [],
+      personName = '',
+      dailyCalorieRequirement = DEFAULT_CALORIE_REQUIREMENT,
+      onUpdateCalorieRequirement = null
+    }) {
+      const calorieTarget = normalizeDailyCalorieRequirement(dailyCalorieRequirement);
+      const metrics = calculateHealthEnergyMetrics(latestLog ? latestLog.fatigueScore : null, calorieTarget);
       const scaleTicks = [0, 25, 50, 75, 100];
+
+      const [isEditingCalorie, setIsEditingCalorie] = useState(false);
+      const [draftCalorie, setDraftCalorie] = useState(calorieTarget);
+
+      useEffect(() => {
+        setDraftCalorie(calorieTarget);
+      }, [calorieTarget]);
+
+      const handleSaveTarget = () => {
+        if (!onUpdateCalorieRequirement) return;
+        const num = Number(draftCalorie);
+        if (draftCalorie === '' || isNaN(num) || num < MIN_CALORIE_REQUIREMENT || num > MAX_CALORIE_REQUIREMENT) {
+          onUpdateCalorieRequirement(draftCalorie);
+          return;
+        }
+        onUpdateCalorieRequirement(Math.round(num));
+        setIsEditingCalorie(false);
+      };
 
       return (
         <div className="glass-panel p-6 border-cyan-500/40 space-y-6">
@@ -753,12 +876,61 @@
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-3 py-1 rounded-full text-[11px] font-mono font-bold border bg-cyan-950/70 text-cyan-300 border-cyan-500/40">
+                🔥 Daily Target: {metrics.dailyBaseline.toLocaleString()} kcal
+              </span>
+              {onUpdateCalorieRequirement && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftCalorie(calorieTarget);
+                    setIsEditingCalorie(!isEditingCalorie);
+                  }}
+                  className="px-3 py-1 rounded-full text-[11px] font-mono font-bold border border-amber-500/50 bg-amber-950/40 text-amber-300 hover:bg-amber-500/20 transition-all"
+                  title="Adjust Individual Daily Calorie Requirement (2,000 - 3,000 kcal)"
+                >
+                  {isEditingCalorie ? '✕ Close' : '⚙️ Adjust Calorie Target'}
+                </button>
+              )}
               <span className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border ${metrics.badgeClass}`}>
                 {metrics.hasData ? metrics.energyStatus : 'BASELINE READY (0 FATIGUE)'}
               </span>
             </div>
           </div>
+
+          {/* Inline Daily Calorie Requirement Adjuster */}
+          {isEditingCalorie && onUpdateCalorieRequirement && (
+            <div className="p-4 rounded-xl bg-[#081024] border border-amber-500/40 space-y-3 animate-fadeIn">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="text-xs font-mono font-bold text-amber-300 uppercase">
+                  ⚙️ Customize Daily Calorie Requirement ({personName || 'Personnel'})
+                </div>
+                <span className="text-[11px] font-mono text-slate-400">
+                  Saved to profile &amp; synced for future fatigue monitoring
+                </span>
+              </div>
+              <CalorieRequirementControl value={draftCalorie} onChange={setDraftCalorie} accent="amber" />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftCalorie(DEFAULT_CALORIE_REQUIREMENT);
+                  }}
+                  className="btn-glass text-xs py-1.5 px-3 font-mono"
+                >
+                  Reset to Default (2,500 kcal)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveTarget}
+                  className="btn-cyber text-xs py-1.5 px-4 font-mono font-bold"
+                >
+                  💾 Save Calorie Requirement
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* 3 Primary Calorie & Energy Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -778,7 +950,7 @@
                 -{metrics.caloriesDecreased.toLocaleString()} <span className="text-xs text-slate-400 font-normal">kcal</span>
               </div>
               <span className="text-[11px] font-mono text-slate-400 block">
-                {metrics.fatigueScore}% of {metrics.dailyBaseline.toLocaleString()} kcal reserve expended
+                {metrics.fatigueScore}% of {metrics.dailyBaseline.toLocaleString()} kcal target expended
               </span>
             </div>
 
@@ -788,7 +960,7 @@
                 {metrics.caloriesRemaining.toLocaleString()} <span className="text-xs text-slate-400 font-normal">kcal</span>
               </div>
               <span className="text-[11px] font-mono text-slate-400 block">
-                Baseline Operational Capacity: {metrics.dailyBaseline.toLocaleString()} kcal
+                Profile Calorie Target: {metrics.dailyBaseline.toLocaleString()} kcal
               </span>
             </div>
           </div>
@@ -797,7 +969,7 @@
           <div className="p-4 sm:p-5 rounded-xl bg-[#030712]/90 border border-[#1E3264] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-mono">
               <span className="font-bold text-cyan-300 uppercase flex items-center gap-1.5">
-                <span>⚡</span> Caloric Reserve &amp; Energy Level Scale (0 – 2,500 kcal)
+                <span>⚡</span> Caloric Reserve &amp; Energy Level Scale (0 – {metrics.dailyBaseline.toLocaleString()} kcal)
               </span>
               <span className="text-[11px] text-slate-300">
                 Remaining: <strong className={metrics.colorClass}>{metrics.caloriesRemaining.toLocaleString()} kcal ({metrics.energyLevel}%)</strong> • Decreased: <strong className="text-rose-400">-{metrics.caloriesDecreased.toLocaleString()} kcal</strong>
@@ -839,7 +1011,7 @@
               {/* Graduated Tick Marks */}
               <div className="flex justify-between items-start mt-2 text-[10px] font-mono text-slate-400">
                 {scaleTicks.map((pct) => {
-                  const kcalVal = Math.round((pct / 100) * DAILY_CALORIE_RESERVE_BASELINE);
+                  const kcalVal = Math.round((pct / 100) * metrics.dailyBaseline);
                   return (
                     <div key={pct} className="flex flex-col items-center">
                       <span className="w-px h-1.5 bg-slate-500 mb-1"></span>
@@ -905,8 +1077,8 @@
                 </div>
                 <div className="flex justify-between text-[9px] font-mono text-slate-500">
                   <span>0% (0 kcal)</span>
-                  <span>50% (1,250 kcal)</span>
-                  <span>100% (2,500 kcal)</span>
+                  <span>50% ({Math.round(metrics.dailyBaseline * 0.5).toLocaleString()} kcal)</span>
+                  <span>100% ({metrics.dailyBaseline.toLocaleString()} kcal)</span>
                 </div>
               </div>
             </div>
@@ -1402,6 +1574,7 @@
       const [newPersonUnit, setNewPersonUnit] = useState('');
       const [newPersonPhoto, setNewPersonPhoto] = useState(null);
       const [newPersonPassword, setNewPersonPassword] = useState('');
+      const [newPersonCalorieReq, setNewPersonCalorieReq] = useState(DEFAULT_CALORIE_REQUIREMENT);
 
       // Modal: Edit Person
       const [showEditPersonModal, setShowEditPersonModal] = useState(false);
@@ -1412,6 +1585,7 @@
       const [editPersonUnit, setEditPersonUnit] = useState('');
       const [editPersonPhoto, setEditPersonPhoto] = useState(null);
       const [editPersonPassword, setEditPersonPassword] = useState('');
+      const [editPersonCalorieReq, setEditPersonCalorieReq] = useState(DEFAULT_CALORIE_REQUIREMENT);
 
       // Modal: Delete Person Confirmation
       const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -2130,6 +2304,7 @@
             unit: authUnit.trim() || 'Naval Aviation Operational Unit',
             photoUrl: null,
             password: '123456',
+            dailyCalorieRequirement: DEFAULT_CALORIE_REQUIREMENT,
             email: user.email,
             uid: user.uid,
             createdAt: getSystemCurrentDate()
@@ -2216,6 +2391,7 @@
         setNewPersonUnit(section === 'aircrew' ? 'Naval Aviation Squadron' : 'Hangar Maintenance');
         setNewPersonPhoto(null);
         setNewPersonPassword('');
+        setNewPersonCalorieReq(DEFAULT_CALORIE_REQUIREMENT);
         setShowAddPersonModal(true);
       };
 
@@ -2238,6 +2414,12 @@
           triggerNotice("Password is required for adding a crew member.", "danger");
           return;
         }
+        const parsedCal = Number(newPersonCalorieReq);
+        if (!Number.isFinite(parsedCal) || parsedCal < MIN_CALORIE_REQUIREMENT || parsedCal > MAX_CALORIE_REQUIREMENT) {
+          triggerNotice(`Daily calorie requirement must be strictly between ${MIN_CALORIE_REQUIREMENT.toLocaleString()} and ${MAX_CALORIE_REQUIREMENT.toLocaleString()} kcal.`, "danger");
+          return;
+        }
+        const validatedCal = Math.round(parsedCal);
 
         const count = personnelList.filter(p => p.section === addSection).length + 1;
         const prefix = addSection === 'aircrew' ? 'AC' : 'MX';
@@ -2251,6 +2433,7 @@
           unit: newPersonUnit.trim() || 'General Operations',
           photoUrl: newPersonPhoto,
           password: newPersonPassword.trim(),
+          dailyCalorieRequirement: validatedCal,
           createdAt: getSystemCurrentDate()
         };
 
@@ -2268,7 +2451,7 @@
         }
 
         setShowAddPersonModal(false);
-        triggerNotice(`Added "${newP.name}" (${newP.id}) successfully! Password set.`);
+        triggerNotice(`Added "${newP.name}" (${newP.id}) with ${validatedCal.toLocaleString()} kcal daily target!`);
         if (currentView !== 'admin') {
           handleOpenDashboardDirect(newP.id);
         }
@@ -2284,6 +2467,7 @@
         setEditPersonUnit(person.unit);
         setEditPersonPhoto(person.photoUrl || null);
         setEditPersonPassword(person.password || '123456');
+        setEditPersonCalorieReq(normalizeDailyCalorieRequirement(person.dailyCalorieRequirement));
         setShowEditPersonModal(true);
       };
 
@@ -2302,6 +2486,12 @@
       const handleSaveEditedPerson = (e) => {
         e.preventDefault();
         if (!editPersonName.trim() || !editingPersonId) return;
+        const parsedCal = Number(editPersonCalorieReq);
+        if (!Number.isFinite(parsedCal) || parsedCal < MIN_CALORIE_REQUIREMENT || parsedCal > MAX_CALORIE_REQUIREMENT) {
+          triggerNotice(`Daily calorie requirement must be strictly between ${MIN_CALORIE_REQUIREMENT.toLocaleString()} and ${MAX_CALORIE_REQUIREMENT.toLocaleString()} kcal.`, "danger");
+          return;
+        }
+        const validatedCal = Math.round(parsedCal);
 
         const updatedPerson = {
           name: editPersonName.trim(),
@@ -2309,7 +2499,8 @@
           section: editPersonSection,
           unit: editPersonUnit.trim(),
           photoUrl: editPersonPhoto,
-          password: editPersonPassword.trim() || '123456'
+          password: editPersonPassword.trim() || '123456',
+          dailyCalorieRequirement: validatedCal
         };
 
         setPersonnelList(prev => prev.map(p => {
@@ -2331,7 +2522,37 @@
         }
 
         setShowEditPersonModal(false);
-        triggerNotice(`Updated profile & credentials for "${editPersonName.trim()}"!`);
+        triggerNotice(`Updated profile, credentials & ${validatedCal.toLocaleString()} kcal target for "${editPersonName.trim()}"!`);
+      };
+
+      const handleUpdatePersonCalorieRequirement = (personId, newCalorieVal) => {
+        if (!personId) return;
+        const parsedCal = Number(newCalorieVal);
+        if (!Number.isFinite(parsedCal) || parsedCal < MIN_CALORIE_REQUIREMENT || parsedCal > MAX_CALORIE_REQUIREMENT) {
+          triggerNotice(`Daily calorie requirement must be strictly between ${MIN_CALORIE_REQUIREMENT.toLocaleString()} and ${MAX_CALORIE_REQUIREMENT.toLocaleString()} kcal.`, "danger");
+          return;
+        }
+        const validatedCal = Math.round(parsedCal);
+
+        setPersonnelList(prev => prev.map(p => {
+          if (p.id === personId) {
+            return { ...p, dailyCalorieRequirement: validatedCal };
+          }
+          return p;
+        }));
+
+        if (firestoreDb && cloudStatus === 'connected') {
+          withTimeout(
+            firestoreDb.collection('aerofatigue_personnel').doc(personId).set(cleanDoc({ dailyCalorieRequirement: validatedCal }), { merge: true }),
+            5000,
+            "Cloud update for calorie target timed out"
+          ).catch(err => {
+            console.error('Error updating calorie requirement in Firestore:', err);
+          });
+        }
+
+        const targetPerson = personnelList.find(p => p.id === personId);
+        triggerNotice(`Saved daily calorie target of ${validatedCal.toLocaleString()} kcal${targetPerson ? ` for ${targetPerson.name}` : ''}.`);
       };
 
       // --- DELETE PERSON ---
@@ -4279,6 +4500,7 @@
                       {personnelList.map((person) => {
                         const logs = fatigueLogs.filter(l => l.personnelId === person.id);
                         const latest = logs.length > 0 ? logs[0] : null;
+                        const hm = calculateHealthEnergyMetrics(latest ? latest.fatigueScore : null, person.dailyCalorieRequirement);
 
                         return (
                           <div
@@ -4321,15 +4543,34 @@
                                 )}
                               </div>
 
-                              <div className="p-3 bg-[#030712]/90 rounded-xl border border-purple-950 text-xs font-sans space-y-1">
+                              <div className="p-3 bg-[#030712]/90 rounded-xl border border-purple-950 text-xs font-sans space-y-2">
                                 <div className="text-slate-300">
                                   <strong className="text-slate-400">Role:</strong> {person.roleTitle}
                                 </div>
                                 <div className="text-slate-300">
                                   <strong className="text-slate-400">Unit:</strong> {person.unit}
                                 </div>
-                                <div className="text-[11px] font-mono text-purple-300">
-                                  {logs.length} past fatigue shifts logged
+                                <div className="text-[11px] font-mono text-purple-300 flex items-center justify-between gap-2">
+                                  <span>{logs.length} past fatigue shifts logged</span>
+                                  <span className="text-cyan-300 font-semibold">🔥 {hm.dailyBaseline.toLocaleString()} kcal</span>
+                                </div>
+                                <div className="pt-1.5 border-t border-purple-950/60 space-y-1 font-mono">
+                                  <div className="flex items-center justify-between text-[10px]">
+                                    <span className={`font-bold ${hm.colorClass}`}>⚡ Energy: {hm.energyLevel}%</span>
+                                    <span className="text-slate-300">
+                                      <strong className="text-emerald-400">{hm.caloriesRemaining.toLocaleString()}</strong> left • <span className="text-rose-400">-{hm.caloriesDecreased.toLocaleString()} kcal</span>
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 w-full rounded-full bg-[#081024] border border-purple-950 overflow-hidden">
+                                    <div
+                                      className={`h-full ${
+                                        hm.energyLevel >= 75 ? 'bg-emerald-400' :
+                                        hm.energyLevel >= 50 ? 'bg-amber-400' :
+                                        hm.energyLevel >= 25 ? 'bg-orange-400' : 'bg-rose-500'
+                                      }`}
+                                      style={{ width: `${hm.energyLevel}%` }}
+                                    ></div>
+                                  </div>
                                 </div>
                               </div>
                             </div>
@@ -4599,7 +4840,7 @@
                         {filteredPortalPersonnel.map((person) => {
                           const logs = fatigueLogs.filter(l => l.personnelId === person.id);
                           const latest = logs.length > 0 ? logs[0] : null;
-                          const hm = calculateHealthEnergyMetrics(latest ? latest.fatigueScore : null);
+                          const hm = calculateHealthEnergyMetrics(latest ? latest.fatigueScore : null, person.dailyCalorieRequirement);
 
                           return (
                             <div
@@ -4649,8 +4890,9 @@
                                   <div className="text-slate-300">
                                     <strong className="text-slate-400">Unit:</strong> {person.unit}
                                   </div>
-                                  <div className="text-[11px] font-mono text-slate-400">
-                                    {logs.length} fatigue history {logs.length === 1 ? 'entry' : 'entries'} recorded
+                                  <div className="text-[11px] font-mono text-slate-400 flex items-center justify-between gap-2">
+                                    <span>{logs.length} fatigue history {logs.length === 1 ? 'entry' : 'entries'} recorded</span>
+                                    <span className="text-cyan-300 font-semibold">🔥 {hm.dailyBaseline.toLocaleString()} kcal</span>
                                   </div>
                                   <div className="pt-1.5 border-t border-[#1E3264]/60 space-y-1 font-mono">
                                     <div className="flex items-center justify-between text-[10px]">
@@ -4800,7 +5042,7 @@
                           {sectionPersonnel.map((person) => {
                             const logs = fatigueLogs.filter(l => l.personnelId === person.id);
                             const latest = logs.length > 0 ? logs[0] : null;
-                            const hm = calculateHealthEnergyMetrics(latest ? latest.fatigueScore : null);
+                            const hm = calculateHealthEnergyMetrics(latest ? latest.fatigueScore : null, person.dailyCalorieRequirement);
 
                             return (
                               <div
@@ -4841,8 +5083,9 @@
                                     <div className="text-slate-300">
                                       <strong className="text-slate-400">Unit:</strong> {person.unit}
                                     </div>
-                                    <div className="text-[11px] font-mono text-slate-400">
-                                      {logs.length} fatigue history {logs.length === 1 ? 'entry' : 'entries'} recorded
+                                    <div className="text-[11px] font-mono text-slate-400 flex items-center justify-between gap-2">
+                                      <span>{logs.length} fatigue history {logs.length === 1 ? 'entry' : 'entries'} recorded</span>
+                                      <span className="text-cyan-300 font-semibold">🔥 {hm.dailyBaseline.toLocaleString()} kcal</span>
                                     </div>
                                     <div className="pt-1.5 border-t border-[#1E3264]/60 space-y-1 font-mono">
                                       <div className="flex items-center justify-between text-[10px]">
@@ -4924,6 +5167,20 @@
                       <p className="text-xs text-slate-300 font-mono mt-0.5">
                         Personnel ID: <strong className="text-[#00F0FF]">{activePerson.id}</strong> • {activePerson.roleTitle} • {activePerson.unit}
                       </p>
+                      <div className="flex flex-wrap items-center gap-2 mt-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 font-bold">
+                          <span>🔥</span>
+                          <span>Daily Calorie Requirement: {normalizeDailyCalorieRequirement(activePerson.dailyCalorieRequirement).toLocaleString()} kcal</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenEditModal(activePerson, e)}
+                          className="text-[11px] font-mono text-amber-300 hover:text-amber-200 underline"
+                          title="Edit Profile & Daily Calorie Requirement"
+                        >
+                          ⚙️ Edit Target
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -5067,7 +5324,13 @@
                     </div>
 
                     {/* Health Monitoring: Calories Decreased, Remaining & Inverse Energy Scale */}
-                    <HealthMonitoringPanel latestLog={latestLog} logs={activePersonLogs} personName={activePerson.name} />
+                    <HealthMonitoringPanel
+                      latestLog={latestLog}
+                      logs={activePersonLogs}
+                      personName={activePerson.name}
+                      dailyCalorieRequirement={activePerson.dailyCalorieRequirement}
+                      onUpdateCalorieRequirement={(val) => handleUpdatePersonCalorieRequirement(activePerson.id, val)}
+                    />
 
                     {/* Cartesian Graph Preview on Dashboard */}
                     <CartesianFatigueGraph logs={activePersonLogs} personName={activePerson.name} />
@@ -5104,7 +5367,7 @@
                             <tbody className="divide-y divide-[#1E3264]/40">
                               {activePersonLogs.slice(0, 5).map((l) => {
                                 const wItem = WORKLOAD_OPTIONS.find(w => w.value === l.workload) || WORKLOAD_OPTIONS[1];
-                                const hm = calculateHealthEnergyMetrics(l.fatigueScore);
+                                const hm = calculateHealthEnergyMetrics(l.fatigueScore, activePerson.dailyCalorieRequirement);
                                 return (
                                   <tr key={l.id} className="hover:bg-[#162550]/40">
                                     <td className="py-2.5 px-3 font-bold text-slate-200">{l.recordDate} <span className="text-slate-400">{l.recordTime}</span></td>
@@ -5159,7 +5422,13 @@
                 {/* ------------------------------------------------------------- */}
                 {dashboardTab === 'health' && (
                   <div className="space-y-6">
-                    <HealthMonitoringPanel latestLog={latestLog} logs={activePersonLogs} personName={activePerson.name} />
+                    <HealthMonitoringPanel
+                      latestLog={latestLog}
+                      logs={activePersonLogs}
+                      personName={activePerson.name}
+                      dailyCalorieRequirement={activePerson.dailyCalorieRequirement}
+                      onUpdateCalorieRequirement={(val) => handleUpdatePersonCalorieRequirement(activePerson.id, val)}
+                    />
 
                     <div className="glass-panel p-6 space-y-4">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1E3264]/70 pb-3">
@@ -5171,7 +5440,9 @@
                             Tracks how caloric decrease and remaining energy scale inversely with fatigue score across recorded shifts.
                           </p>
                         </div>
-                        <span className="text-[11px] font-mono text-cyan-300">Baseline: 2,500 kcal / cycle</span>
+                        <span className="text-[11px] font-mono text-cyan-300">
+                          Daily Calorie Target: {normalizeDailyCalorieRequirement(activePerson.dailyCalorieRequirement).toLocaleString()} kcal / cycle
+                        </span>
                       </div>
 
                       {activePersonLogs.length === 0 ? (
@@ -5193,7 +5464,7 @@
                             </thead>
                             <tbody className="divide-y divide-[#1E3264]/40">
                               {activePersonLogs.map((l) => {
-                                const hm = calculateHealthEnergyMetrics(l.fatigueScore);
+                                const hm = calculateHealthEnergyMetrics(l.fatigueScore, activePerson.dailyCalorieRequirement);
                                 return (
                                   <tr key={l.id} className="hover:bg-[#162550]/40">
                                     <td className="py-2.5 px-3 font-bold text-slate-200">{l.recordDate} <span className="text-slate-400">{l.recordTime}</span></td>
@@ -5779,8 +6050,8 @@
             {/* MODAL: ADD PERSON */}
             {/* ========================================================================= */}
             {showAddPersonModal && (
-              <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-                <div className="glass-panel p-7 max-w-md w-full space-y-5 bg-[#081024] border-cyan-500/50 shadow-2xl">
+              <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+                <div className="glass-panel p-7 max-w-md w-full max-h-[92vh] overflow-y-auto space-y-5 bg-[#081024] border-cyan-500/50 shadow-2xl my-auto">
                   <div className="flex items-center justify-between border-b border-[#1E3264] pb-3.5">
                     <h3 className="text-base font-mono font-bold uppercase text-[#00F0FF] flex items-center gap-2">
                       <span>{addSection === 'aircrew' ? '✈' : '🔧'}</span>
@@ -5854,6 +6125,12 @@
                       />
                     </div>
 
+                    <CalorieRequirementControl
+                      value={newPersonCalorieReq}
+                      onChange={setNewPersonCalorieReq}
+                      accent="cyan"
+                    />
+
                     <div>
                       <label className="block font-semibold text-slate-300 mb-1">Individual Password *</label>
                       <input
@@ -5893,8 +6170,8 @@
             {/* MODAL: EDIT PERSON */}
             {/* ========================================================================= */}
             {showEditPersonModal && (
-              <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-                <div className="glass-panel p-7 max-w-md w-full space-y-5 bg-[#081024] border-amber-500/50 shadow-2xl">
+              <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+                <div className="glass-panel p-7 max-w-md w-full max-h-[92vh] overflow-y-auto space-y-5 bg-[#081024] border-amber-500/50 shadow-2xl my-auto">
                   <div className="flex items-center justify-between border-b border-[#1E3264] pb-3.5">
                     <h3 className="text-base font-mono font-bold uppercase text-amber-400 flex items-center gap-2">
                       <span>✏️</span>
@@ -5976,6 +6253,12 @@
                         className="cockpit-input w-full font-mono"
                       />
                     </div>
+
+                    <CalorieRequirementControl
+                      value={editPersonCalorieReq}
+                      onChange={setEditPersonCalorieReq}
+                      accent="amber"
+                    />
 
                     <div>
                       <label className="block font-semibold text-slate-300 mb-1">Individual Password</label>

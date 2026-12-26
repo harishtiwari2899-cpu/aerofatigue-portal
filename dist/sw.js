@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aerofatigue-v6-20261201';
+const CACHE_NAME = 'aerofatigue-v7-20261226';
 const STATIC_ASSETS = [
   './assets/icon-192.png',
   './assets/icon-512.png',
